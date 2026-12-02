@@ -46,6 +46,10 @@
       <button class="cursor-interaction" type="button" lang="it" data-answer="1">Alla fragola, per favore.</button>
       <button class="cursor-interaction" type="button" lang="it" data-answer="0">Al cioccolato, per favore.</button>
     </div></fieldset>
+    <div data-speech hidden>
+      <button class="cursor-interaction" type="button" data-mic>Ответить голосом</button>
+      <p><small>Для распознавания браузер может отправить голос в свой речевой сервис.</small></p>
+    </div>
     <p class="feedback" aria-live="polite" data-feedback></p>
     <details>
       <summary>Для родителей и педагогов</summary>
@@ -74,13 +78,16 @@
       }
     }
   });
-  get('choices').addEventListener('click', event => {
-    const button = event.target.closest('button[data-answer]');
-    if (!button) return;
-    if (button.dataset.answer === '0') {
-      feedback.textContent = 'Cioccolato — шоколад. Клубника по-итальянски — fragola. Попробуй ещё раз.';
-      return;
-    }
+  const speech = get('speech');
+  const mic = get('mic');
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition;
+  let completed = false;
+
+  function complete() {
+    completed = true;
+    recognition?.abort();
+    speech.hidden = true;
     voice.pause();
     voice.src = './alla-fragola.mp3';
     audioStatus.textContent = '';
@@ -91,7 +98,62 @@
     get('choices').hidden = true;
     feedback.textContent = 'Bravissimo! Ты заказал клубничное мороженое.';
     audio.focus();
+  }
+
+  get('choices').addEventListener('click', event => {
+    const button = event.target.closest('button[data-answer]');
+    if (!button) return;
+    if (button.dataset.answer === '0') {
+      feedback.textContent = 'Cioccolato — шоколад. Клубника по-итальянски — fragola. Попробуй ещё раз.';
+      return;
+    }
+    complete();
   });
+
+  if (Recognition) {
+    speech.hidden = false;
+    mic.addEventListener('click', () => {
+      voice.pause();
+      const session = new Recognition();
+      recognition = session;
+      session.lang = 'it-IT';
+      session.maxAlternatives = 3;
+      session.onresult = event => {
+        if (completed) return;
+        const alternatives = Array.from(event.results[0], item =>
+          item.transcript.toLowerCase().replace(/[^a-z]+/g, ' ').trim()
+        );
+        if (alternatives.some(text => /(?:^| )alla fragola per favore(?: |$)/.test(text))) {
+          complete();
+        } else {
+          feedback.textContent = 'Попробуй сказать «Alla fragola, per favore» или выбери ответ на экране.';
+        }
+      };
+      session.onerror = event => {
+        if (completed) return;
+        feedback.textContent = ['not-allowed', 'service-not-allowed'].includes(event.error)
+          ? 'Разреши доступ к микрофону в браузере или выбери ответ на экране.'
+          : 'Не удалось распознать фразу. Попробуй ещё раз или выбери ответ на экране.';
+      };
+      session.onend = () => {
+        mic.disabled = false;
+        recognition = undefined;
+        if (feedback.textContent === 'Слушаю…') {
+          feedback.textContent = 'Я не услышала фразу. Попробуй ещё раз или выбери ответ на экране.';
+        }
+      };
+      try {
+        session.start();
+        mic.disabled = true;
+        feedback.textContent = 'Слушаю…';
+      } catch {
+        recognition = undefined;
+        feedback.textContent = 'Микрофон сейчас недоступен. Выбери ответ на экране.';
+      }
+    });
+  } else {
+    feedback.textContent = 'В этом браузере можно ответить с помощью кнопок.';
+  }
 })();
 </script>
 </main>
