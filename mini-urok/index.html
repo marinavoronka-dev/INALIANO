@@ -41,6 +41,7 @@
       <div><p data-place>Лупа — продавец мороженого</p><p class="line" lang="it" data-line>Che gusto vuoi?</p><p data-translation>Какой вкус ты хочешь?</p></div>
     </div>
     <button class="main cursor-interaction" type="button" data-audio>Послушать по-итальянски</button>
+    <p aria-live="polite" data-audio-status></p>
     <fieldset><legend data-task>Как попросить клубничное мороженое?</legend><div class="choices" data-choices>
       <button class="cursor-interaction" type="button" lang="it" data-answer="1">Alla fragola, per favore.</button>
       <button class="cursor-interaction" type="button" lang="it" data-answer="0">Al cioccolato, per favore.</button>
@@ -54,19 +55,19 @@
   const get = name => root.querySelector('[data-' + name + ']');
   const feedback = get('feedback');
   const audio = get('audio');
-  audio.addEventListener('click', () => {
-    const synth = window.speechSynthesis;
-    const voice = synth?.getVoices().find(item => /^it([-_]|$)/i.test(item.lang));
-    if (!voice) {
-      feedback.textContent = 'Для озвучки выбери итальянский голос в настройках устройства.';
-      return;
+  const voice = new Audio('./che-gusto-vuoi.mp3');
+  voice.preload = 'auto';
+  const audioStatus = get('audio-status');
+  audio.addEventListener('click', async () => {
+    audioStatus.textContent = '';
+    try {
+      voice.currentTime = 0;
+      await voice.play();
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        audioStatus.textContent = 'Не удалось воспроизвести запись. Нажми ещё раз.';
+      }
     }
-    const phrase = new SpeechSynthesisUtterance(get('line').textContent);
-    phrase.lang = 'it-IT';
-    phrase.voice = voice;
-    phrase.rate = 0.85;
-    synth.cancel();
-    synth.speak(phrase);
   });
   get('choices').addEventListener('click', event => {
     const button = event.target.closest('button[data-answer]');
@@ -75,6 +76,9 @@
       feedback.textContent = 'Cioccolato — шоколад. Клубника по-итальянски — fragola. Попробуй ещё раз.';
       return;
     }
+    voice.pause();
+    voice.src = './alla-fragola.mp3';
+    audioStatus.textContent = '';
     get('place').textContent = 'Теперь твоя очередь говорить';
     get('line').textContent = 'Alla fragola, per favore.';
     get('translation').textContent = 'Клубничное, пожалуйста.';
